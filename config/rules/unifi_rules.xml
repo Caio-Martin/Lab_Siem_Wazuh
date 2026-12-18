@@ -1,0 +1,82 @@
+<!-- UniFi Network. Criado pelo Hermes (13/12/2026). IDs 100500-100529. -->
+<group name="unifi,syslog,">
+
+  <!-- CEF -->
+  <rule id="100500" level="3">
+    <decoded_as>unifi-cef</decoded_as>
+    <description>UniFi: $(unifi.evento)</description>
+  </rule>
+  <rule id="100501" level="7">
+    <if_sid>100500</if_sid>
+    <field name="unifi.severidade" type="pcre2">^[5-6]$</field>
+    <description>UniFi (severidade media): $(unifi.evento)</description>
+  </rule>
+  <rule id="100502" level="10">
+    <if_sid>100500</if_sid>
+    <field name="unifi.severidade" type="pcre2">^([7-9]|10)$</field>
+    <description>UniFi (severidade alta): $(unifi.evento)</description>
+  </rule>
+  <rule id="100503" level="8">
+    <if_sid>100500</if_sid>
+    <field name="unifi.categoria" type="pcre2">(?i)security|threat|ips|honeypot</field>
+    <description>UniFi seguranca: $(unifi.evento)</description>
+    <group>attack,</group>
+  </rule>
+  <rule id="100504" level="5">
+    <if_sid>100500</if_sid>
+    <match type="pcre2">(?i)admin.*(log ?in|login|access)|failed login</match>
+    <description>UniFi: acesso administrativo - $(unifi.evento)</description>
+    <group>authentication_success,</group>
+  </rule>
+
+  <!-- Syslog do gateway: base sem alerta (nivel 0 = so arquivado se logall) -->
+  <rule id="100510" level="0">
+    <decoded_as>unifi-gw</decoded_as>
+    <description>UniFi gateway: evento de sistema</description>
+  </rule>
+  <!-- ruido conhecido: telemetria interna -->
+  <rule id="100511" level="0">
+    <if_sid>100510</if_sid>
+    <match type="pcre2"> (mcad|earlyoom|ubios-udapi-server)\[\d+\]: </match>
+    <description>UniFi gateway: mensagem interna (telemetria)</description>
+  </rule>
+  <!-- recurso: gateway quase sem memoria -->
+  <rule id="100512" level="7">
+    <if_sid>100511</if_sid>
+    <match type="pcre2">earlyoom.*(sending SIG|killing|low memory)</match>
+    <description>UniFi gateway: falta de memoria (earlyoom agiu)</description>
+  </rule>
+
+  <!-- bloqueio de DNS por conteudo -->
+  <rule id="100515" level="2">
+    <if_sid>100510</if_sid>
+    <field name="type" type="pcre2">^dns</field>
+    <description>UniFi DNS: $(domain) bloqueado ($(category)) para $(src_ip)</description>
+  </rule>
+  <rule id="100516" level="10">
+    <if_sid>100515</if_sid>
+    <field name="category" type="pcre2">(?i)malware|phishing|botnet|command|crypto|spyware|ransom|threat|fraud</field>
+    <description>UniFi DNS: dominio perigoso $(domain) ($(category)) bloqueado para $(src_ip)</description>
+    <group>attack,</group>
+  </rule>
+
+  <!-- firewall -->
+  <rule id="100520" level="3">
+    <if_sid>100510</if_sid>
+    <field name="unifi.regra" type="pcre2">.+</field>
+    <description>UniFi firewall [$(unifi.regra)]: $(srcip) -> $(dstip):$(dstport) $(protocol)</description>
+    <group>firewall,</group>
+  </rule>
+  <rule id="100521" level="5">
+    <if_sid>100520</if_sid>
+    <field name="unifi.regra" type="pcre2">(?i)(-D-|drop|block|reject|deny)</field>
+    <description>UniFi firewall bloqueou: $(srcip) -> $(dstip):$(dstport) $(protocol) [$(unifi.regra)]</description>
+    <group>firewall_drop,</group>
+  </rule>
+  <rule id="100522" level="10" frequency="20" timeframe="60">
+    <if_matched_sid>100521</if_matched_sid>
+    <same_srcip />
+    <description>UniFi firewall: varredura/ataque de $(srcip) (20+ bloqueios em 60s)</description>
+    <group>attack,recon,</group>
+  </rule>
+</group>

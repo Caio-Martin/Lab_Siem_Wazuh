@@ -1,0 +1,51 @@
+<!-- UniFi Network: eventos enviados pelo SIEM Server. Criado pelo Hermes (13/12/2026). -->
+
+<!-- 1) Formato CEF (controladora / eventos de rede) -->
+<!-- com cabecalho syslog o pre-decoder separa "CEF" como program_name -->
+<decoder name="unifi-cef">
+  <program_name>CEF</program_name>
+  <prematch type="pcre2">^\d+\|Ubiquiti\|</prematch>
+</decoder>
+<!-- sem cabecalho: a linha comeca direto em CEF: -->
+<decoder name="unifi-cef">
+  <prematch type="pcre2">CEF:\d+\|Ubiquiti\|</prematch>
+</decoder>
+<decoder name="unifi-cef-campos">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">(?:CEF:)?\d+\|Ubiquiti\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|(\d+)\|</regex>
+  <order>unifi.produto, unifi.versao, unifi.evento_id, unifi.evento, unifi.severidade</order>
+</decoder>
+<decoder name="unifi-cef-campos">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">UNIFIcategory=(\S+)</regex>
+  <order>unifi.categoria</order>
+</decoder>
+<decoder name="unifi-cef-campos">
+  <parent>unifi-cef</parent>
+  <regex type="pcre2">\bsrc=(\d+\.\d+\.\d+\.\d+)</regex>
+  <order>srcip</order>
+</decoder>
+
+<!-- 2) Syslog do gateway (UniFi OS repete o hostname: "GatewayLite GatewayLite prog[pid]: msg"),
+     o pre-decoder nao acha o program_name; casamos pelo inicio do log.
+     Filhos com o MESMO nome somam campos (filhos de nomes diferentes: so o primeiro vale). -->
+<decoder name="unifi-gw">
+  <prematch type="pcre2">^(?:GatewayLite|UXG[\w-]*|UDM[\w-]*|UCG[\w-]*|USW[\w-]*) [\w./-]+(?:\[\d+\])?: </prematch>
+</decoder>
+<!-- JSON (dns ad-block etc.): primeiro, nome proprio (plugin nao pode ser irmao de mesmo nome) -->
+<decoder name="unifi-gw-json">
+  <parent>unifi-gw</parent>
+  <prematch type="pcre2">\{"</prematch>
+  <plugin_decoder offset="after_parent">JSON_Decoder</plugin_decoder>
+</decoder>
+<decoder name="unifi-gw-campos">
+  <parent>unifi-gw</parent>
+  <prematch type="pcre2">\bSRC=\S+ DST=</prematch>
+  <regex type="pcre2">\[([^\]]+)\].*?IN=(\S*) OUT=(\S*).*?SRC=(\S+) DST=(\S+).*?PROTO=(\S+)(?:.*?SPT=(\d+) DPT=(\d+))?</regex>
+  <order>unifi.regra, unifi.in, unifi.out, srcip, dstip, protocol, srcport, dstport</order>
+</decoder>
+<decoder name="unifi-gw-campos">
+  <parent>unifi-gw</parent>
+  <regex type="pcre2">^\S+ ([\w./-]+)(?:\[\d+\])?: </regex>
+  <order>unifi.programa</order>
+</decoder>
